@@ -1,0 +1,17 @@
+{
+  "framework": null,
+  "buildCommand": "node build-vercel.mjs",
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/api",
+      "destination": "https://katyika-yurt-paneli.earlybough128.chatgpt.site/api"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api",
+      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+    }
+  ]
+}

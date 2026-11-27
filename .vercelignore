@@ -1,0 +1,8 @@
+.openai/
+.git/
+dist/
+public/
+local.sqlite*
+.env*
+local.mjs
+KatYika-baslat.cmd
