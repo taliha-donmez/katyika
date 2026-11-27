@@ -1,4 +1,22 @@
-const hour = 3600000;
+  if (b.action === 'start') {
+    q = db.prepare(`
+      UPDATE bookings
+      SET state = 'running', finish = ?, updated = ?
+      WHERE id = ? AND owner = ? AND state = 'reserved'
+        AND slot <= ? AND slot + ? > ?
+        AND NOT EXISTS (
+          SELECT 1 FROM bookings p
+          WHERE p.area = bookings.area
+            AND p.machine = bookings.machine
+            AND p.state IN ('running', 'ready')
+        )
+        AND (
+          SELECT COUNT(*) FROM bookings p
+          WHERE p.owner = bookings.owner
+            AND p.state IN ('running', 'ready')
+        ) < 2
+    `).bind(now + 38 * 60000, now, b.id, key, now, hour, now);
+  }
 export const floors = 7, machines = 20;
 export async function handle(req, db) {
   const now = Date.now();
