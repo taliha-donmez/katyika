@@ -1,6 +1,27 @@
 <!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KatYıka · Çamaşırhane</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7f8;color:#173638;font:16px system-ui,sans-serif}header{background:white;border-bottom:1px solid #d6e0df;padding:18px max(5vw,20px);display:flex;align-items:center;gap:12px}header b{font-size:24px;letter-spacing:-1px}.logo,.washer{display:inline-grid;place-items:center;border:2px solid currentColor;border-radius:6px;width:32px;height:37px;position:relative;padding-top:6px}.logo:before,.washer:before{content:'';position:absolute;top:5px;left:5px;width:9px;border-top:2px solid}.logo:after,.washer:after{content:'';width:16px;height:16px;border:2px solid;border-radius:50%}header small{margin-left:auto;color:#53696a}main{max-width:1160px;margin:auto;padding:30px 5vw}section,.panel,dialog{background:white;border:1px solid #d8e1e0;border-radius:16px;padding:22px}.hero{background:#104f52;color:white;position:relative;overflow:hidden;padding:30px}.hero:after{content:'';position:absolute;width:165px;height:165px;border:20px double #67b9aa;border-radius:50%;right:-55px;top:-65px;opacity:.45}h1{font-size:clamp(30px,5vw,48px);margin:4px 0 8px;letter-spacing:-2px}h2{font-size:22px;margin:0 0 14px}p{line-height:1.5}.hero p{margin:0;color:#d4ebe7}.filters{display:flex;gap:15px;flex-wrap:wrap;margin:18px 0}label{display:grid;gap:6px;font-weight:650;font-size:14px}select,input,button{font:inherit;border-radius:8px;padding:10px;border:1px solid #bdcecc;background:white;color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #e89823}.filters label{flex:1;min-width:110px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}.card{text-align:left;display:grid;gap:12px;padding:16px;border:1px solid #cddbd8}.card:hover{border-color:#198979}.washer{color:#277268}.status{font-size:14px;color:#166453}.busy{background:#fff4df}.mine{margin:18px 0}.mine article{border-top:1px solid #dbe3e0;padding-top:12px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.primary{background:#105c55;color:white}dialog{width:min(440px,95vw);color:inherit}dialog::backdrop{background:#10282988}#msg{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#203c3c;color:white;border-radius:12px;padding:12px;z-index:5}#msg:empty{display:none}@media(max-width:500px){main{padding:16px 12px}section{padding:14px}.grid{grid-template-columns:1fr 1fr}.hero{padding:22px}header small{font-size:12px}}
-</style><header><span class="logo" aria-hidden="true"></span><b>KatYıka</b><small>Yurt çamaşırhanesi</small></header><main><section class="hero"><h1>Çamaşırhane</h1><p>Katını seç, uygun makineyi ayırt ve yıkamanı takip et.</p></section><section class="filters"><label>Blok<select id="block"></select></label><label>Kat<select id="floor"></select></label><label>Randevu saati · 09.00–00.00<select id="slot"></select></label></section><section><h2 id="heading">Makineler</h2><div id="grid" class="grid"></div></section><section class="mine"><h2>Randevularım</h2><div id="mine"></div></section></main><dialog id="dlg"><form id="form"><h2 id="title"></h2><p id="desc"></p><label id="field"><span id="caption"></span><input id="val" inputmode="numeric" required></label><div class="actions"><button class="primary" id="submit">Onayla</button><button type="button" onclick="dlg.close()">Kapat</button></div></form></dialog><div role="status" id="msg"></div><script type="module">
+@media (max-width: 600px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .filters label {
+    min-width: 0;
+  }
+
+  .filters label:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .filters select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 16px;
+  }
+}</style><header><span class="logo" aria-hidden="true"></span><b>KatYıka</b><small>Yurt çamaşırhanesi</small></header><main><section class="hero"><h1>Çamaşırhane</h1><p>Katını seç, uygun makineyi ayırt ve yıkamanı takip et.</p></section><section class="filters"><label>Blok<select id="block"></select></label><label>Kat<select id="floor"></select></label><label>Randevu saati · 09.00–00.00<select id="slot"></select></label></section><section><h2 id="heading">Makineler</h2><div id="grid" class="grid"></div></section><section class="mine"><h2>Randevularım</h2><div id="mine"></div></section></main><dialog id="dlg"><form id="form"><h2 id="title"></h2><p id="desc"></p><label id="field"><span id="caption"></span><input id="val" inputmode="numeric" required></label><div class="actions"><button class="primary" id="submit">Onayla</button><button type="button" onclick="dlg.close()">Kapat</button></div></form></dialog><div role="status" id="msg"></div><script type="module">
 const $=s=>document.getElementById(s),hour=3600000,device=localStorage.device ||= crypto.randomUUID(), time=t=>new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}), area=()=>$('block').value+$('floor').value;
 let rows=[],action,payload,clock,alarms=JSON.parse(localStorage.alarms||'{}'),audio,offset=0,count=20,seq=0;
 function signal(s){$('msg').textContent=s;clearTimeout(clock);clock=setTimeout(()=>$('msg').textContent='',6500)}
