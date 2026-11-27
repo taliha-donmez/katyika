@@ -1,0 +1,28 @@
+const hour = 3600000;
+export const floors = 7, machines = 20;
+export async function handle(req, db) {
+  const now = Date.now();
+  const key = req.headers.get('X-Device') || '';
+  const reply = (body, status = 200) => Response.json(body, {status, headers:{'Cache-Control':'no-store'}});
+  if (!/^[a-f0-9-]{36}$/.test(key)) return reply({error:'Cihaz kimliği geçersiz.'},400);
+  await db.prepare('CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, owner TEXT, room TEXT, area TEXT, machine INTEGER, slot INTEGER, state TEXT, finish INTEGER, updated INTEGER, UNIQUE(area,machine,slot))').run();
+  if (req.method === 'GET') {
+    const area = new URL(req.url).searchParams.get('area');
+    const {results} = await db.prepare("SELECT id,room,area,machine,slot,state,finish,updated,owner=? AS mine FROM bookings WHERE (area=? OR owner=?) AND (state IN ('running','ready') OR slot+?>?) ORDER BY slot").bind(key,area,hour,now).all();
+    return reply({rows:results,floors,machines,now});
+  }
+  let b; try { b = await req.json(); } catch { return reply({error:'Geçersiz istek.'},400); }
+  const fail = () => reply({error:'İşlem yapılamadı. Makine durumunu ve seçtiğin saati kontrol et.'},409);
+  if (b.action === 'book') {
+    if (!/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(b.room) || !/^[A-D][1-7]$/.test(b.area) || !Number.isInteger(b.machine) || b.machine<1 || b.machine>machines || !Number.isSafeInteger(b.slot) || b.slot%hour || b.slot+hour<=now || b.slot>now+24*hour) return fail();
+    const q = await db.prepare("INSERT OR IGNORE INTO bookings SELECT ?,?,?,?,?,?,'reserved',0,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE owner=? AND (slot=? OR (slot<? AND state IN ('running','ready'))))").bind(crypto.randomUUID(),key,b.room,b.area,b.machine,b.slot,now,key,b.slot,now).run();
+    return q.meta.changes ? reply({ok:true}) : fail();
+  }
+  let q;
+  if(b.action==='cancel') q=db.prepare("DELETE FROM bookings WHERE id=? AND owner=? AND state='reserved'").bind(b.id,key);
+  if(b.action==='collect') q=db.prepare("DELETE FROM bookings WHERE id=? AND owner=? AND state='ready'").bind(b.id,key);
+  if(b.action==='start') q=db.prepare("UPDATE bookings SET state='running',finish=?,updated=? WHERE id=? AND owner=? AND state='reserved' AND slot<=? AND slot+?>? AND NOT EXISTS(SELECT 1 FROM bookings p WHERE p.state IN ('running','ready') AND (p.owner=bookings.owner OR (p.area=bookings.area AND p.machine=bookings.machine)))").bind(now+38*60000,now,b.id,key,now,hour,now);
+  if(b.action==='sync' && Number.isInteger(b.minutes) && b.minutes>=0 && b.minutes<=180) q=db.prepare("UPDATE bookings SET state=?,finish=?,updated=? WHERE id=? AND owner=? AND state='running'").bind(b.minutes?'running':'ready',now+b.minutes*60000,now,b.id,key);
+  if(!q) return fail();
+  return (await q.run()).meta.changes ? reply({ok:true}) : fail();
+}
