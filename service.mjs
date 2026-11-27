@@ -8,12 +8,13 @@ export async function handle(req, db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, owner TEXT, room TEXT, area TEXT, machine INTEGER, slot INTEGER, state TEXT, finish INTEGER, updated INTEGER, UNIQUE(area,machine,slot))').run();
   if (req.method === 'GET') {
     const area = new URL(req.url).searchParams.get('area');
-    const {results} = await db.prepare("SELECT id,room,area,machine,slot,state,finish,updated,owner=? AS mine FROM bookings WHERE (area=? OR owner=?) AND (state IN ('running','ready') OR slot+?>?) ORDER BY slot").bind(key,area,key,hour,now).all();
+    const {results} = await db.prepare("SELECT id,room,area,machine,slot,state,finish,updated,owner=? AS mine, NOT EXISTS (SELECT 1 FROM bookings active WHERE active.area=bookings.area AND active.machine=bookings.machine AND active.state IN ('ready','running')) AS empty FROM bookings WHERE (area=? OR owner=?) AND (state IN ('running','ready') OR slot+?>?) ORDER BY slot").bind(key,area,key,hour,now).all();
     return reply({rows:results,floors,machines,now});
   }
   let b; try { b = await req.json(); } catch { return reply({error:'Geçersiz istek.'},400); }
   const fail = () => reply({error:'İşlem yapılamadı. Makine durumunu ve seçtiğin saati kontrol et.'},409);
   if (b.action === 'book') {
+    if (new Date(b.slot + 3*hour).getUTCHours() < 9) return reply({error:"Randevular Türkiye saatiyle 09.00–00.00 arasındadır."},400);
     if (!/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(b.room) || !/^[A-D][1-7]$/.test(b.area) || !Number.isInteger(b.machine) || b.machine<1 || b.machine>machines || !Number.isSafeInteger(b.slot) || b.slot%hour || b.slot+hour<=now || b.slot>now+24*hour) return fail();
     const q = await db.prepare("INSERT OR IGNORE INTO bookings SELECT ?,?,?,?,?,?,'reserved',0,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE owner=? AND (slot=? OR (slot<? AND state IN ('running','ready'))))").bind(crypto.randomUUID(),key,b.room,b.area,b.machine,b.slot,now,key,b.slot,now).run();
     return q.meta.changes ? reply({ok:true}) : fail();
@@ -26,4 +27,5 @@ export async function handle(req, db) {
   if(!q) return fail();
   return (await q.run()).meta.changes ? reply({ok:true}) : fail();
 }
+
 
