@@ -11,20 +11,20 @@ export async function handle(req, db) {
   }
   const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2,'0')).join('');
   await db.prepare('CREATE TABLE IF NOT EXISTS students (invite TEXT PRIMARY KEY, room TEXT NOT NULL, account TEXT UNIQUE)').run();
-  if (b.action === 'issue') {
-    if (typeof b.admin !== 'string' || await digest(b.admin) !== '662c0253ca80108fb3a8536f770d7f0635b5bd025e6124f797f40aca1e9f5348') return reply({error:'Yönetici yetkisi gerekli.'},403);
-    if (!/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(b.room)) return reply({error:'Oda numarası geçersiz.'},400);
-    const code = crypto.randomUUID();
-    await db.prepare('INSERT INTO students(invite, room) VALUES (?,?)').bind(await digest(code),b.room).run();
-    return reply({code,room:b.room});
-  }
+  await db.prepare('CREATE TABLE IF NOT EXISTS profiles (account TEXT PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL, room TEXT NOT NULL, identity TEXT UNIQUE NOT NULL)').run();
   const token = req.headers.get('X-Student-Key') || '';
   const key = /^[a-f0-9-]{36}$/.test(token) ? await digest(token) : '';
-  if (b.action === 'register' && key && typeof b.code === 'string') {
-    await db.prepare('UPDATE OR IGNORE students SET account=? WHERE invite=? AND account IS NULL').bind(key,await digest(b.code.trim().toLowerCase())).run();
+  if (b.action === 'register') {
+    const first = typeof b.first === 'string' ? b.first.trim() : '';
+    const last = typeof b.last === 'string' ? b.last.trim() : '';
+    const room = typeof b.room === 'string' ? b.room.trim() : '';
+    if (!key || !/^[\p{L}][\p{L} '-]{1,49}$/u.test(first) || !/^[\p{L}][\p{L} '-]{1,49}$/u.test(last) || !/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(room)) return reply({error:'Ad, soyad veya oda numarası geçersiz.'},400);
+    const identity = await digest([first,last,room].map(value => value.toLocaleLowerCase('tr-TR')).join('|'));
+    await db.prepare('INSERT OR IGNORE INTO profiles(account,first_name,last_name,room,identity) VALUES (?,?,?,?,?)').bind(key,first,last,room,identity).run();
   }
-  const student = key ? (await db.prepare('SELECT room FROM students WHERE account=?').bind(key).all()).results[0] : null;
-  if (!student) return reply({error:'Geçerli bir kayıt kodu veya kişisel giriş anahtarı gerekli.'},401);
+  let student = key ? (await db.prepare('SELECT room FROM profiles WHERE account=?').bind(key).all()).results[0] : null;
+  if (!student && key) student = (await db.prepare('SELECT room FROM students WHERE account=?').bind(key).all()).results[0];
+  if (!student) return reply({error:'Kayıt yapılamadı veya giriş anahtarı geçersiz.'},401);
   await db.prepare('CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, owner TEXT, room TEXT, area TEXT, machine INTEGER, slot INTEGER, state TEXT, finish INTEGER, updated INTEGER, UNIQUE(area,machine,slot))').run();
   if (req.method === 'GET') {
     const area = new URL(req.url).searchParams.get('area');
@@ -40,6 +40,7 @@ export async function handle(req, db) {
   const fail = () => reply({error:'İşlem yapılamadı. Makine durumunu ve seçtiğin saati kontrol et.'},409);
   if (b.action === 'book') {
     b.room = student.room;
+    if (b.area?.[0] !== 'ABCD'[Number(student.room[0]) - 1]) return reply({error:'Seçilen blok oda numaranla uyuşmuyor.'},400);
     if (new Date(b.slot + 3*hour).getUTCHours() < 9) return reply({error:"Randevular Türkiye saatiyle 09.00–00.00 arasındadır."},400);
     if (!/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(b.room) || !/^[A-D][1-7]$/.test(b.area) || !Number.isInteger(b.machine) || b.machine<1 || b.machine>machines || !Number.isSafeInteger(b.slot) || b.slot%hour || b.slot+hour<=now || b.slot>now+24*hour) return fail();
         const q = await db.prepare(`
