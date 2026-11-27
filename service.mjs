@@ -16,7 +16,21 @@ export async function handle(req, db) {
   if (b.action === 'book') {
     if (new Date(b.slot + 3*hour).getUTCHours() < 9) return reply({error:"Randevular Türkiye saatiyle 09.00–00.00 arasındadır."},400);
     if (!/^[1-4][1-7](0[1-9]|[1-9][0-9])$/.test(b.room) || !/^[A-D][1-7]$/.test(b.area) || !Number.isInteger(b.machine) || b.machine<1 || b.machine>machines || !Number.isSafeInteger(b.slot) || b.slot%hour || b.slot+hour<=now || b.slot>now+24*hour) return fail();
-    const q = await db.prepare("INSERT OR IGNORE INTO bookings SELECT ?,?,?,?,?,?,'reserved',0,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE owner=? AND (slot=? OR (slot<? AND state IN ('running','ready'))))").bind(crypto.randomUUID(),key,b.room,b.area,b.machine,b.slot,now,key,b.slot,now).run();
+        const q = await db.prepare(`
+      INSERT OR IGNORE INTO bookings
+      SELECT ?, ?, ?, ?, ?, ?, 'reserved', 0, ?
+      WHERE (
+        SELECT COUNT(*) FROM bookings
+        WHERE owner = ?
+          AND (
+            slot = ?
+            OR (slot < ? AND state IN ('running', 'ready'))
+          )
+      ) < 2
+    `).bind(
+      crypto.randomUUID(), key, b.room, b.area, b.machine, b.slot, now,
+      key, b.slot, b.slot
+    ).run();
     return q.meta.changes ? reply({ok:true}) : fail();
   }
   let q;
