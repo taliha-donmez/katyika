@@ -8,7 +8,7 @@ export async function handle(req, db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, owner TEXT, room TEXT, area TEXT, machine INTEGER, slot INTEGER, state TEXT, finish INTEGER, updated INTEGER, UNIQUE(area,machine,slot))').run();
   if (req.method === 'GET') {
     const area = new URL(req.url).searchParams.get('area');
-    const {results} = await db.prepare("SELECT id,room,area,machine,slot,state,finish,updated,owner=? AS mine FROM bookings WHERE (area=? OR owner=?) AND (state IN ('running','ready') OR slot+?>?) ORDER BY slot").bind(key,area,hour,now).all();
+    const {results} = await db.prepare("SELECT id,room,area,machine,slot,state,finish,updated,owner=? AS mine FROM bookings WHERE (area=? OR owner=?) AND (state IN ('running','ready') OR slot+?>?) ORDER BY slot").bind(key,area,key,hour,now).all();
     return reply({rows:results,floors,machines,now});
   }
   let b; try { b = await req.json(); } catch { return reply({error:'Geçersiz istek.'},400); }
@@ -26,3 +26,4 @@ export async function handle(req, db) {
   if(!q) return fail();
   return (await q.run()).meta.changes ? reply({ok:true}) : fail();
 }
+
